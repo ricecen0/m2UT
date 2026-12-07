@@ -12,9 +12,9 @@
 <p align="center"><a href="https://github.com/ricecen0/m2UT/wiki">📖 Read the Wiki</a></p>
 </h3>
 
-<h4>
-<p align="center"><b>Plans</b></p>
+<h3>
+<p align="center">Plans</p>
 <p align="center">Maybe theme switching? Maybe support for more games and not just the 2? Maybe bundled ffmpeg? Who knows</p>
-</h4>
+</h3>
 
 
