@@ -7,4 +7,9 @@
   <img src="https://img.shields.io/badge/version-120-orange?style=plastic" alt="Badge 1 ver"/>
 </p></h2>
 
-<h3><p align="center">Download audio from YouTube and move it automatically to User Music for Grand Theft Auto games </p></h3>
+<h3>
+<p align="center">Download audio from YouTube and move it automatically to User Music for Grand Theft Auto games</p>
+<p align="center"><a href="https://github.com/ricecen0/m2UT/wiki">📖 Read the Wiki</a></p>
+</h3>
+
+
