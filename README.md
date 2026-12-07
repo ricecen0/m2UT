@@ -14,7 +14,7 @@
 
 <h4>
 <p align="center"><b>Plans</b></p>
-<p ali<p align="center">Maybe theme switching? Maybe support for more games and not just the 2? Maybe bundled ffmpeg? Who knows</p>
+<p align="center">Maybe theme switching? Maybe support for more games and not just the 2? Maybe bundled ffmpeg? Who knows</p>
 </h4>
 
 
