@@ -1,2 +1,3 @@
-# m2UT
-Download audio files from youtube and move it automatically to a GTA User Track folder.
+<h1><p align="center">
+  <img src="https://lh3.googleusercontent.com/d/1KQ0a7JkNCkYSLLhPrlQGOf8aO5qUcL1X" alt="M2UT Icon" width="20%"/>
+</p></h1>
