@@ -1,0 +1,139 @@
+﻿<Window x:Class="M2UT.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:M2UT"
+        mc:Ignorable="d"
+        Title="m2UT - v120" Height="650" Width="600"
+        ResizeMode="CanMinimize"
+        Icon="pack://application:,,,/ico/app/m2ut-ico.ico">
+    <Grid Margin="5">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>        <!-- Menu -->
+            <RowDefinition Height="Auto"/>        <!-- Search -->
+            <RowDefinition Height="*"/>           <!-- Results -->
+            <RowDefinition Height="Auto"/>        <!-- Download queue -->
+            <RowDefinition Height="Auto"/>        <!-- Controls -->
+            <RowDefinition Height="Auto"/>        <!-- Status -->
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Menu bar -->
+        <Menu Grid.Row="0" Background="#F0F0F0" FontSize="14">
+            <MenuItem Header="_File">
+                <MenuItem x:Name="MiQuit" Click="MiQuit_Click">
+                    <MenuItem.Header>
+                        <Grid Width="150">
+                            <TextBlock Text="Quit" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            <Image Source="pack://application:,,,/ico/menu/ico-quit.png" Width="18" Height="18"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" Stretch="Uniform"/>
+                        </Grid>
+                    </MenuItem.Header>
+                </MenuItem>
+            </MenuItem>
+            <MenuItem Header="Help">
+                <MenuItem x:Name="MiPreferences" Click="MiPreferences_Click">
+                    <MenuItem.Header>
+                        <Grid Width="150">
+                            <TextBlock Text="Preferences" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            <Image Source="pack://application:,,,/ico/menu/ico-settings.png" Width="18" Height="18"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" Stretch="Uniform"/>
+                        </Grid>
+                    </MenuItem.Header>
+                </MenuItem>
+                <MenuItem x:Name="MiAbout" Click="MiAbout_Click">
+                    <MenuItem.Header>
+                        <Grid Width="150">
+                            <TextBlock Text="About" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            <Image Source="pack://application:,,,/ico/menu/ico-about.png" Width="18" Height="18"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" Stretch="Uniform"/>
+                        </Grid>
+                    </MenuItem.Header>
+                </MenuItem>
+            </MenuItem>
+        </Menu>
+
+        <!-- Search row -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,5,0,5">
+            <TextBox x:Name="txtSearch" Width="400" Margin="0,0,5,0"
+                     GotFocus="TxtSearch_GotFocus" LostFocus="TxtSearch_LostFocus"
+                     KeyDown="TxtSearch_KeyDown"
+                     Tag="Search YouTube..."/>
+            <Button x:Name="BtnSearch" Content="Search" Click="BtnSearch_Click" Width="80" Margin="2,0,0,0"/>
+        </StackPanel>
+
+        <!-- Results list -->
+        <ListBox x:Name="LstResults" Grid.Row="2" Margin="0,5,0,5"
+                 SelectionMode="Single" SelectedIndex="-1"
+                 MouseDoubleClick="LstResults_MouseDoubleClick"
+                 ItemsSource="{Binding Results}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Margin="2">
+                        <TextBlock Text="{Binding Title}" Width="350" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Duration}" Foreground="#666" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- Download queue -->
+        <Grid Grid.Row="3" Margin="0,5,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="110"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="TxtQueueHeader" Grid.Row="0" Grid.Column="0" Text="Download Queue (0)"
+                       FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,0,3"/>
+            <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,3">
+                <Button x:Name="BtnRemoveFromQueue" Content="Remove" Click="BtnRemoveFromQueue_Click" MinWidth="70" Margin="0,0,5,0"/>
+                <Button x:Name="BtnClearQueue" Content="Clear" Click="BtnClearQueue_Click" MinWidth="55"/>
+            </StackPanel>
+
+            <ListBox x:Name="LstQueue" Grid.Row="1" Grid.ColumnSpan="2"
+                     SelectionMode="Extended" SelectedIndex="-1"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Margin="2">
+                            <TextBlock Text="{Binding Title}" Width="350" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Duration}" Foreground="#666" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+
+        <!-- Controls row -->
+        <Grid Grid.Row="4" Margin="0,5,0,0">
+            <Button x:Name="BtnAddToQueue" Content="Add to Queue" Click="BtnAddToQueue_Click"
+                    MinWidth="100" HorizontalAlignment="Left"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <RadioButton x:Name="RbMP3" Content="MP3" IsChecked="True" GroupName="Format" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                <RadioButton x:Name="RbWAV" Content="WAV" GroupName="Format" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                <Button x:Name="BtnDownload" Content="Download" Click="BtnDownload_Click" MinWidth="80" Margin="0,0,5,0"/>
+                <Button x:Name="BtnPlayPreview" Content="Preview" Click="BtnPlayPreview_Click" MinWidth="60"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- Status bar -->
+        <StatusBar Grid.Row="5" Height="28" Background="#F0F0F0" Foreground="#333" Padding="2,0,2,0">
+            <StatusBarItem HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
+                <TextBlock x:Name="SbiStatus" Text="Ready"
+                           Background="Transparent" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </StatusBarItem>
+        </StatusBar>
+
+        <!-- Preview MediaElement (hidden by default) -->
+        <MediaElement x:Name="MediaPreview" Grid.Row="2" Grid.RowSpan="4" Visibility="Collapsed" LoadedBehavior="Manual"/>
+    </Grid>
+</Window>

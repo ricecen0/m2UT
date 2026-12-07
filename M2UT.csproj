@@ -1,0 +1,49 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <OutputName>M2UT</OutputName>
+    <ApplicationIcon>ico\app\m2ut-ico.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="YoutubeExplode" Version="6.6.4" />
+    <PackageReference Include="YoutubeExplode.Converter" Version="6.6.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="ico\app\m2ut-ico.ico" />
+    <Resource Include="ico\games\ico-5.jpg" />
+    <Resource Include="ico\games\ico-4.jpg" />
+    <Resource Include="ico\about\ico.me.png" />
+    <Resource Include="ico\menu\ico-quit.png" />
+    <Resource Include="ico\menu\ico-settings.png" />
+    <Resource Include="ico\menu\ico-about.png" />
+    <Content Include="get-ffmpeg-latest.bat">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <IncludeInSingleFile>false</IncludeInSingleFile>
+    </Content>
+    <Content Include="README.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!-- Optional bundled FFmpeg: drop ffmpeg.exe into ./ffmpeg and it is copied beside the app. -->
+  <ItemGroup Condition="Exists('ffmpeg\ffmpeg.exe') and '$(PublishSingleFile)' != 'true'">
+    <Content Include="ffmpeg\ffmpeg.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <IncludeInSingleFile>false</IncludeInSingleFile>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="ffmpeg\*.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

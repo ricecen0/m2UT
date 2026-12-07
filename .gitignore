@@ -1,0 +1,11 @@
+bin/
+obj/
+dist/
+backup/
+*.bak
+.vs/
+*.user
+
+# Bundled locally; exceeds GitHub's normal 100 MB per-file limit.
+# Ship it in a release ZIP or via Git LFS if needed.
+ffmpeg/ffmpeg.exe
