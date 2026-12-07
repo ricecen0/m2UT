@@ -4,5 +4,5 @@
 
 <h2><p align="center">
   <img src="https://img.shields.io/badge/m2UT-pass-purple?style=plastic" alt="Badge 1 pass"/>
-  <img src="https://img.shields.io/badge/version-113-orange?style=plastic" alt="Badge 1 ver"/>
+  <img src="https://img.shields.io/badge/version-120-orange?style=plastic" alt="Badge 1 ver"/>
 </p></h2>
