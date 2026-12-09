@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -37,9 +38,12 @@ namespace M2UT
         // click from fighting over the same temp files or MediaPlayer source.
         private int _previewRequestId;
         private bool _isPreviewLoading;
-        private CancellationTokenSource? _previewCancellation;
         private System.Windows.Threading.DispatcherTimer? _previewStopTimer;
-        private EventHandler? _previewSeekHandler;
+        private System.Windows.Threading.DispatcherTimer? _previewProgressTimer;
+        private bool _isPreviewPlaying;
+        private bool _isSeekingPreview;
+        private bool _isUpdatingPreviewSlider;
+        private double _widthBeforePreviewPanel = 600;
         private string? _previewSourceFile;
         private string? _previewConvertedFile;
 
@@ -57,6 +61,8 @@ namespace M2UT
                 InitializeComponent();
                 DataContext = this;
                 _mediaPlayer.MediaEnded += MediaPlayer_MediaEnded;
+                SliderPreviewPosition.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(SliderPreviewPosition_DragStarted), true);
+                SliderPreviewPosition.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(SliderPreviewPosition_DragCompleted), true);
                 LstResults.ItemsSource = _results;
                 LstQueue.ItemsSource = _queue;
                 UpdateQueueHeader();
@@ -136,9 +142,14 @@ namespace M2UT
                 if (!File.Exists(PreferencesFilePath))
                     return;
 
-                string savedGame = File.ReadAllText(PreferencesFilePath).Trim();
-                if (savedGame == "Grand Theft Auto IV" || savedGame == "Grand Theft Auto V")
+                string[] lines = File.ReadAllLines(PreferencesFilePath);
+                if (lines.Length == 0)
+                    return;
+
+                string savedGame = lines[0].Trim();
+                if (savedGame == "Grand Theft Auto IV" || savedGame == "Grand Theft Auto V" || savedGame == "Grand Theft Auto: San Andreas" || savedGame == "Grand Theft Auto III" || savedGame == "Grand Theft Auto: Vice City")
                     selectedGame = savedGame;
+
             }
             catch
             {
@@ -154,7 +165,7 @@ namespace M2UT
                 if (!string.IsNullOrEmpty(directory))
                     Directory.CreateDirectory(directory);
 
-                File.WriteAllText(PreferencesFilePath, selectedGame);
+                File.WriteAllText(PreferencesFilePath, selectedGame + Environment.NewLine);
             }
             catch
             {
@@ -164,9 +175,92 @@ namespace M2UT
 
         private static string GetUserMusicDirectory(string? game = null)
         {
-            string gameFolder = game == "Grand Theft Auto IV" ? "GTA IV" : "GTA V";
             string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+            if (game == "Grand Theft Auto: San Andreas")
+            {
+                // Actual classic PC San Andreas user-tracks location.
+                return Path.Combine(documents, "GTA San Andreas User Files", "User Tracks");
+            }
+
+            if (game == "Grand Theft Auto III")
+            {
+                // Classic GTA III reads custom MP3/WAV files from the
+                // installation folder's mp3 directory.
+                return GetClassicMp3Directory("Grand Theft Auto III");
+            }
+
+            if (game == "Grand Theft Auto: Vice City")
+            {
+                // Classic GTA Vice City uses the same installation-folder
+                // mp3 convention as GTA III.
+                return GetClassicMp3Directory("Grand Theft Auto Vice City");
+            }
+
+            string gameFolder = game == "Grand Theft Auto IV" ? "GTA IV" : "GTA V";
             return Path.Combine(documents, "Rockstar Games", gameFolder, "User Music");
+        }
+
+        private static string GetClassicMp3Directory(string gameFolderName)
+        {
+            var steamRoots = new List<string>();
+
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+                string? steamPath = key?.GetValue("SteamPath") as string;
+                if (!string.IsNullOrWhiteSpace(steamPath))
+                {
+                    steamRoots.Add(steamPath);
+
+                    string libraryFoldersPath = Path.Combine(steamPath, "steamapps", "libraryfolders.vdf");
+                    if (File.Exists(libraryFoldersPath))
+                    {
+                        foreach (string line in File.ReadLines(libraryFoldersPath))
+                        {
+                            if (!line.Contains("\"path\"", StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            string[] parts = line.Split('"');
+                            if (parts.Length > 3)
+                            {
+                                string libraryPath = parts[3].Replace("\\\\", "\\").Trim();
+                                if (!string.IsNullOrWhiteSpace(libraryPath))
+                                    steamRoots.Add(libraryPath);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Fall back to the standard Steam locations below.
+            }
+
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            steamRoots.Add(Path.Combine(programFilesX86, "Steam"));
+            steamRoots.Add(Path.Combine(programFiles, "Steam"));
+
+            var installCandidates = new List<string>();
+            foreach (string steamRoot in steamRoots.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                installCandidates.Add(Path.Combine(steamRoot, "steamapps", "common", gameFolderName));
+            }
+
+            installCandidates.Add(Path.Combine(programFiles, "Rockstar Games", gameFolderName));
+            installCandidates.Add(Path.Combine(programFilesX86, "Rockstar Games", gameFolderName));
+            installCandidates.Add(Path.Combine(programFiles, gameFolderName));
+            installCandidates.Add(Path.Combine(programFilesX86, gameFolderName));
+
+            foreach (string installCandidate in installCandidates.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (Directory.Exists(installCandidate))
+                    return Path.Combine(installCandidate, "mp3");
+            }
+
+            // Default Steam library location when an installation cannot be found.
+            return Path.Combine(programFilesX86, "Steam", "steamapps", "common", gameFolderName, "mp3");
         }
 
         private void InitializePlaceholder()
@@ -204,7 +298,9 @@ namespace M2UT
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 SizeToContent = SizeToContent.WidthAndHeight,
                 ResizeMode = ResizeMode.NoResize,
-                Margin = new Thickness(10)
+                Margin = new Thickness(10),
+                Background = Brushes.White,
+                Foreground = Brushes.Black
             };
 
             var stack = new StackPanel
@@ -279,7 +375,14 @@ namespace M2UT
 
         private static System.Windows.Media.Imaging.BitmapImage? LoadGameLogo(string game)
         {
-            string fileName = game == "Grand Theft Auto IV" ? "ico-4.jpg" : "ico-5.jpg";
+            string fileName = game switch
+            {
+                "Grand Theft Auto IV" => "ico-4.jpg",
+                "Grand Theft Auto: San Andreas" => "ico-sa.jpg",
+                "Grand Theft Auto III" => "ico-3.jpg",
+                "Grand Theft Auto: Vice City" => "ico-vc.jpg",
+                _ => "ico-5.jpg"
+            };
             return LoadBitmapImageFromPackUri($"pack://application:,,,/ico/games/{fileName}");
         }
 
@@ -315,7 +418,9 @@ namespace M2UT
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 SizeToContent = SizeToContent.WidthAndHeight,
                 ResizeMode = ResizeMode.NoResize,
-                Margin = new Thickness(10)
+                Margin = new Thickness(10),
+                Background = Brushes.White,
+                Foreground = Brushes.Black
             };
 
             var stack = new StackPanel { Margin = new Thickness(20), MaxWidth = 400 };
@@ -335,7 +440,7 @@ namespace M2UT
 
             var gameCombo = new ComboBox
             {
-                ItemsSource = new[] { "Grand Theft Auto V", "Grand Theft Auto IV" },
+                ItemsSource = new[] { "Grand Theft Auto V", "Grand Theft Auto IV", "Grand Theft Auto: San Andreas", "Grand Theft Auto III", "Grand Theft Auto: Vice City" },
                 SelectedItem = selectedGame,
                 Width = 230,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -356,7 +461,7 @@ namespace M2UT
                 Text = "Downloads will be saved to: " + GetUserMusicDirectory(selectedGame),
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Brushes.Gray,
-                Margin = new Thickness(0, 0, 0, 15)
+                Margin = new Thickness(0, 0, 0, 12)
             };
             gameCombo.SelectionChanged += (s, args) =>
             {
@@ -583,7 +688,7 @@ namespace M2UT
                         : $"Downloaded {completedTracks.Count} tracks to {destinationDirectory}";
 
                     if (queuedTracks.Count == 1)
-                        TryPlayPreview(completedFiles[0]);
+                        TryPlayPreview(completedFiles[0], null, completedTracks[0].Title, completedTracks[0].VideoId);
                 }
                 else
                 {
@@ -639,7 +744,7 @@ namespace M2UT
             }
         }
 
-        private async System.Threading.Tasks.Task RunFfmpegConversionAsync(string inputFile, string outputFile, string[] codecArguments)
+        private async System.Threading.Tasks.Task RunFfmpegConversionAsync(string inputFile, string outputFile, string[] codecArguments, TimeSpan? timeout = null)
         {
             var startInfo = new ProcessStartInfo
             {
@@ -661,7 +766,24 @@ namespace M2UT
 
             Task<string> standardErrorTask = process.StandardError.ReadToEndAsync();
             _ = process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
+
+            if (timeout.HasValue)
+            {
+                using var timeoutCts = new CancellationTokenSource(timeout.Value);
+                try
+                {
+                    await process.WaitForExitAsync(timeoutCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { process.Kill(true); } catch { }
+                    throw new TimeoutException("FFmpeg timed out while preparing the preview.");
+                }
+            }
+            else
+            {
+                await process.WaitForExitAsync();
+            }
 
             if (process.ExitCode != 0)
             {
@@ -707,13 +829,12 @@ namespace M2UT
                 int requestId = _previewRequestId;
                 _isPreviewLoading = true;
 
-                SbiStatus.Text = "Downloading preview...";
+                SbiStatus.Text = "Preparing preview...";
                 string uniqueId = Guid.NewGuid().ToString("N");
-                string tempPreviewFile = Path.Combine(Path.GetTempPath(), $"yt_preview_{uniqueId}.webm");
                 string tempMp3File = Path.Combine(Path.GetTempPath(), $"yt_preview_{uniqueId}.mp3");
-                _previewSourceFile = tempPreviewFile;
+                _previewSourceFile = null;
                 _previewConvertedFile = tempMp3File;
-                _previewCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                ShowPreviewPanel(selected.Title ?? "Untitled preview", selected.VideoId, "Preparing first minute...", requestId);
 
                 try
                 {
@@ -722,40 +843,41 @@ namespace M2UT
                     if (!audioStreams.Any())
                     {
                         MessageBox.Show("No audio streams available for preview.", "Preview", MessageBoxButton.OK, MessageBoxImage.Information);
+                        CleanupPreviewFiles();
+                        HidePreviewPanel();
                         return;
                     }
 
                     var bestStream = audioStreams.First();
+                    if (string.IsNullOrWhiteSpace(bestStream.Url))
+                        throw new InvalidOperationException("No playable audio stream URL was available for preview.");
 
-                    // Download with 15-second timeout max
-                    SbiStatus.Text = "Downloading preview audio...";
-                    await _youtube.Videos.Streams.DownloadAsync(bestStream, tempPreviewFile, null, _previewCancellation.Token);
-                    if (requestId != _previewRequestId)
-                        return;
-
-                    // Convert to MP3 using FFmpeg so it actually plays in MediaPlayer
-                    SbiStatus.Text = "Converting preview to MP3...";
+                    // Stream only the first minute through FFmpeg. This avoids
+                    // downloading the whole track just to preview 30 seconds.
+                    SbiStatus.Text = "Preparing first minute...";
+                    TxtPreviewStatus.Text = "Preparing first minute...";
                     await RunFfmpegConversionAsync(
-                        tempPreviewFile,
+                        bestStream.Url,
                         tempMp3File,
-                        new[] { "-codec:a", "libmp3lame", "-qscale:a", "2" });
+                        new[] { "-t", "60", "-codec:a", "libmp3lame", "-qscale:a", "2" },
+                        TimeSpan.FromSeconds(45));
                     if (requestId != _previewRequestId)
                         return;
 
                     // Play preview from MP3. The shared MediaEnded handler cleans up
                     // these temp files when playback finishes or is replaced.
-                    TryPlayPreview(tempMp3File, requestId);
+                    TryPlayPreview(tempMp3File, requestId, selected.Title, selected.VideoId);
                 }
                 catch (OperationCanceledException)
                 {
                     if (requestId == _previewRequestId)
                     {
-                        MessageBox.Show("Preview download timed out after 15 seconds.", "Preview", MessageBoxButton.OK, MessageBoxImage.Information);
+                        MessageBox.Show("Preview preparation timed out.", "Preview", MessageBoxButton.OK, MessageBoxImage.Information);
                         CleanupPreviewFiles();
+                        HidePreviewPanel();
                     }
                     else
                     {
-                        DeleteFileQuietly(tempPreviewFile);
                         DeleteFileQuietly(tempMp3File);
                     }
                 }
@@ -765,10 +887,10 @@ namespace M2UT
                     {
                         MessageBox.Show("Preview error: " + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                         CleanupPreviewFiles();
+                        HidePreviewPanel();
                     }
                     else
                     {
-                        DeleteFileQuietly(tempPreviewFile);
                         DeleteFileQuietly(tempMp3File);
                     }
                 }
@@ -777,8 +899,6 @@ namespace M2UT
                     if (requestId == _previewRequestId)
                     {
                         _isPreviewLoading = false;
-                        _previewCancellation?.Dispose();
-                        _previewCancellation = null;
                     }
                 }
             }
@@ -792,23 +912,25 @@ namespace M2UT
         {
             _previewStopTimer?.Stop();
             _previewStopTimer = null;
+            _previewProgressTimer?.Stop();
+            _previewProgressTimer = null;
+            _isPreviewPlaying = false;
             CleanupPreviewFiles();
+            HidePreviewPanel();
             SbiStatus.Text = "Preview finished";
         }
 
         private void StopCurrentPreview()
         {
             _previewRequestId++;
-            _previewCancellation?.Cancel();
+            _isPreviewPlaying = false;
+            _isSeekingPreview = false;
+            _isUpdatingPreviewSlider = false;
 
             _previewStopTimer?.Stop();
             _previewStopTimer = null;
-
-            if (_previewSeekHandler != null)
-            {
-                _mediaPlayer.MediaOpened -= _previewSeekHandler;
-                _previewSeekHandler = null;
-            }
+            _previewProgressTimer?.Stop();
+            _previewProgressTimer = null;
 
             try
             {
@@ -844,7 +966,220 @@ namespace M2UT
             }
         }
 
-        private void TryPlayPreview(string filePath, int? requestId = null)
+        private void ShowPreviewPanel(string title, string? videoId, string status, int? requestId = null)
+        {
+            if (PreviewPanel.Visibility != Visibility.Visible)
+            {
+                _widthBeforePreviewPanel = Width;
+                PreviewPanel.Visibility = Visibility.Visible;
+                if (Width < 840)
+                    Width = 840;
+            }
+
+            TxtPreviewTitle.Text = string.IsNullOrWhiteSpace(title) ? "Untitled preview" : title;
+            TxtPreviewStatus.Text = status;
+            TxtPreviewPosition.Text = "0:00";
+            TxtPreviewDuration.Text = "--:--";
+            _isUpdatingPreviewSlider = true;
+            try
+            {
+                SliderPreviewPosition.Maximum = 0;
+                SliderPreviewPosition.Value = 0;
+            }
+            finally
+            {
+                _isUpdatingPreviewSlider = false;
+            }
+            SliderPreviewPosition.IsEnabled = false;
+            BtnPreviewPlayPause.Content = "Play";
+            BtnPreviewPlayPause.IsEnabled = false;
+            BtnPreviewStop.IsEnabled = false;
+            _isPreviewPlaying = false;
+            LoadPreviewThumbnail(videoId, requestId);
+        }
+
+        private void HidePreviewPanel()
+        {
+            if (PreviewPanel.Visibility != Visibility.Visible)
+                return;
+
+            PreviewPanel.Visibility = Visibility.Collapsed;
+            Width = _widthBeforePreviewPanel;
+
+            _isPreviewPlaying = false;
+            _isSeekingPreview = false;
+            _isUpdatingPreviewSlider = false;
+            ImgPreviewThumbnail.Source = null;
+            TxtPreviewTitle.Text = "No preview loaded";
+            TxtPreviewStatus.Text = string.Empty;
+            SliderPreviewPosition.Maximum = 0;
+            SliderPreviewPosition.Value = 0;
+            SliderPreviewPosition.IsEnabled = false;
+            TxtPreviewPosition.Text = "0:00";
+            TxtPreviewDuration.Text = "--:--";
+            BtnPreviewPlayPause.Content = "Play";
+            BtnPreviewPlayPause.IsEnabled = false;
+            BtnPreviewStop.IsEnabled = false;
+        }
+
+        private void LoadPreviewThumbnail(string? videoId, int? requestId = null)
+        {
+            ImgPreviewThumbnail.Source = LoadBitmapImageFromPackUri("pack://application:,,,/ico/app/m2ut-ico.ico");
+            if (string.IsNullOrWhiteSpace(videoId))
+                return;
+
+            try
+            {
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.DownloadCompleted += (s, e) =>
+                {
+                    if (PreviewPanel.Visibility != Visibility.Visible)
+                        return;
+                    if (requestId.HasValue && requestId.Value != _previewRequestId)
+                        return;
+                    ImgPreviewThumbnail.Source = image;
+                };
+                image.BeginInit();
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                image.CreateOptions = System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreImageCache;
+                image.UriSource = new Uri($"https://i.ytimg.com/vi/{Uri.EscapeDataString(videoId)}/hqdefault.jpg", UriKind.Absolute);
+                image.EndInit();
+            }
+            catch
+            {
+                // Keep the app-icon fallback already assigned above.
+            }
+        }
+
+        private void BtnPreviewPlayPause_Click(object sender, RoutedEventArgs e)
+        {
+            if (_mediaPlayer.Source == null)
+                return;
+
+            try
+            {
+                if (_isPreviewPlaying)
+                {
+                    _mediaPlayer.Pause();
+                    _isPreviewPlaying = false;
+                    _previewProgressTimer?.Stop();
+                    _previewStopTimer?.Stop();
+                    BtnPreviewPlayPause.Content = "Play";
+                    TxtPreviewStatus.Text = "Paused";
+                    SbiStatus.Text = "Preview paused";
+                }
+                else
+                {
+                    _mediaPlayer.Play();
+                    _isPreviewPlaying = true;
+                    BtnPreviewPlayPause.Content = "Pause";
+                    _previewProgressTimer?.Start();
+                    _previewStopTimer?.Start();
+                    TxtPreviewStatus.Text = "Playing preview";
+                    SbiStatus.Text = "Preview playing...";
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Cannot play audio: " + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void BtnPreviewStop_Click(object sender, RoutedEventArgs e)
+        {
+            StopCurrentPreview();
+            HidePreviewPanel();
+            SbiStatus.Text = "Preview stopped";
+        }
+
+        private void SliderPreviewPosition_DragStarted(object sender, DragStartedEventArgs e)
+        {
+            _isSeekingPreview = true;
+        }
+
+        private void SliderPreviewPosition_DragCompleted(object sender, DragCompletedEventArgs e)
+        {
+            SeekPreviewToSliderPosition();
+            _isSeekingPreview = false;
+        }
+
+        private void SliderPreviewPosition_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_isUpdatingPreviewSlider || !_isSeekingPreview)
+                return;
+
+            SeekPreviewToSliderPosition();
+        }
+
+        private void SeekPreviewToSliderPosition()
+        {
+            try
+            {
+                if (!_mediaPlayer.NaturalDuration.HasTimeSpan)
+                    return;
+
+                double totalSeconds = _mediaPlayer.NaturalDuration.TimeSpan.TotalSeconds;
+                double position = Math.Clamp(SliderPreviewPosition.Value, 0, totalSeconds);
+                _mediaPlayer.Position = TimeSpan.FromSeconds(position);
+                TxtPreviewPosition.Text = FormatPreviewTime(position);
+            }
+            catch
+            {
+                // Seeking can fail briefly while the player is opening/closing.
+            }
+        }
+
+        private void UpdatePreviewProgress(int capturedRequestId)
+        {
+            if (capturedRequestId != _previewRequestId || !_isPreviewPlaying)
+                return;
+
+            try
+            {
+                if (!_mediaPlayer.NaturalDuration.HasTimeSpan)
+                    return;
+
+                double totalSeconds = _mediaPlayer.NaturalDuration.TimeSpan.TotalSeconds;
+                if (totalSeconds <= 0)
+                    return;
+
+                if (Math.Abs(SliderPreviewPosition.Maximum - totalSeconds) > 0.25)
+                    SliderPreviewPosition.Maximum = totalSeconds;
+
+                SliderPreviewPosition.IsEnabled = true;
+
+                if (!_isSeekingPreview)
+                {
+                    _isUpdatingPreviewSlider = true;
+                    try
+                    {
+                        SliderPreviewPosition.Value = Math.Min(_mediaPlayer.Position.TotalSeconds, totalSeconds);
+                    }
+                    finally
+                    {
+                        _isUpdatingPreviewSlider = false;
+                    }
+                }
+
+                TxtPreviewPosition.Text = FormatPreviewTime(_mediaPlayer.Position.TotalSeconds);
+                TxtPreviewDuration.Text = FormatPreviewTime(totalSeconds);
+            }
+            catch
+            {
+                // The progress timer should never crash the UI.
+            }
+        }
+
+        private static string FormatPreviewTime(double totalSeconds)
+        {
+            if (!double.IsFinite(totalSeconds) || totalSeconds < 0)
+                return "--:--";
+
+            var time = TimeSpan.FromSeconds(totalSeconds);
+            return time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");
+        }
+
+        private void TryPlayPreview(string filePath, int? requestId = null, string? title = null, string? videoId = null)
         {
             if (requestId.HasValue && requestId.Value != _previewRequestId)
                 return;
@@ -853,6 +1188,7 @@ namespace M2UT
             {
                 if (!requestId.HasValue || requestId.Value == _previewRequestId)
                 {
+                    HidePreviewPanel();
                     MessageBox.Show("Preview file not found.\n(Download may have failed.)", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 return;
@@ -862,43 +1198,32 @@ namespace M2UT
             {
                 _previewStopTimer?.Stop();
                 _previewStopTimer = null;
-
-                if (_previewSeekHandler != null)
-                {
-                    _mediaPlayer.MediaOpened -= _previewSeekHandler;
-                    _previewSeekHandler = null;
-                }
+                _previewProgressTimer?.Stop();
+                _previewProgressTimer = null;
+                _isPreviewPlaying = false;
 
                 // Close releases the previous file handle before opening the next one.
                 _mediaPlayer.Stop();
                 _mediaPlayer.Close();
 
                 int capturedRequestId = requestId ?? _previewRequestId;
-                _previewSeekHandler = (s, args) =>
-                {
-                    if (_previewSeekHandler != null)
-                        _mediaPlayer.MediaOpened -= _previewSeekHandler;
-                    _previewSeekHandler = null;
-
-                    if (capturedRequestId != _previewRequestId)
-                        return;
-
-                    if (_mediaPlayer.NaturalDuration.HasTimeSpan)
-                    {
-                        double totalSeconds = _mediaPlayer.NaturalDuration.TimeSpan.TotalSeconds;
-                        double previewPosition = totalSeconds > 60
-                            ? totalSeconds * 0.3
-                            : Math.Min(30, totalSeconds * 0.5);
-                        if (previewPosition > 0 && previewPosition < totalSeconds)
-                            _mediaPlayer.Position = TimeSpan.FromSeconds(previewPosition);
-                    }
-                };
-                _mediaPlayer.MediaOpened += _previewSeekHandler;
+                ShowPreviewPanel(title ?? Path.GetFileNameWithoutExtension(filePath), videoId, "Playing preview...", capturedRequestId);
 
                 _mediaPlayer.Open(new Uri(filePath));
                 _mediaPlayer.Play();
+                _isPreviewPlaying = true;
 
+                BtnPreviewPlayPause.Content = "Pause";
+                BtnPreviewPlayPause.IsEnabled = true;
+                BtnPreviewStop.IsEnabled = true;
                 SbiStatus.Text = "Preview playing...";
+
+                _previewProgressTimer = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(250)
+                };
+                _previewProgressTimer.Tick += (s, args) => UpdatePreviewProgress(capturedRequestId);
+                _previewProgressTimer.Start();
 
                 _previewStopTimer = new System.Windows.Threading.DispatcherTimer
                 {
@@ -910,6 +1235,7 @@ namespace M2UT
                         return;
 
                     StopCurrentPreview();
+                    HidePreviewPanel();
                     SbiStatus.Text = "Preview finished";
                 };
                 _previewStopTimer.Start();
@@ -918,6 +1244,8 @@ namespace M2UT
             {
                 if (!requestId.HasValue || requestId.Value == _previewRequestId)
                 {
+                    CleanupPreviewFiles();
+                    HidePreviewPanel();
                     MessageBox.Show("Cannot play audio: " + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
@@ -957,9 +1285,14 @@ namespace M2UT
 
         private void UpdateStatusBar()
         {
-            Color statusColor = selectedGame == "Grand Theft Auto V"
-                ? Color.FromRgb(0x4A, 0x90, 0xE2)   // GTA V blue
-                : Color.FromRgb(0xF5, 0xA6, 0x23);  // GTA IV orange
+            Color statusColor = selectedGame switch
+            {
+                "Grand Theft Auto IV" => Color.FromRgb(0xF5, 0xA6, 0x23),             // GTA IV orange
+                "Grand Theft Auto: San Andreas" => Color.FromRgb(0x2B, 0x2B, 0x2B), // GTA SA black/white logo
+                "Grand Theft Auto III" => Color.FromRgb(0x34, 0x49, 0x5E),          // GTA III slate
+                "Grand Theft Auto: Vice City" => Color.FromRgb(0xD6, 0x33, 0x84),    // Vice City pink
+                _ => Color.FromRgb(0x4A, 0x90, 0xE2)                                   // GTA V blue
+            };
 
             SbiStatus.Foreground = new SolidColorBrush(statusColor);
             SbiStatus.Background = Brushes.Transparent;

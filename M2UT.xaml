@@ -5,8 +5,10 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:M2UT"
         mc:Ignorable="d"
-        Title="m2UT - v120" Height="650" Width="600"
+        Title="m2UT - v124" Height="650" Width="600"
         ResizeMode="CanMinimize"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextBrush}"
         Icon="pack://application:,,,/ico/app/m2ut-ico.ico">
     <Grid Margin="5">
         <Grid.RowDefinitions>
@@ -19,10 +21,11 @@
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
         <!-- Menu bar -->
-        <Menu Grid.Row="0" Background="#F0F0F0" FontSize="14">
+        <Menu Grid.Row="0" Background="{DynamicResource PanelBgBrush}" Foreground="{DynamicResource TextBrush}" FontSize="14">
             <MenuItem Header="_File">
                 <MenuItem x:Name="MiQuit" Click="MiQuit_Click">
                     <MenuItem.Header>
@@ -75,7 +78,7 @@
                 <DataTemplate>
                     <StackPanel Orientation="Horizontal" Margin="2">
                         <TextBlock Text="{Binding Title}" Width="350" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding Duration}" Foreground="#666" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                        <TextBlock Text="{Binding Duration}" Foreground="{DynamicResource DimTextBrush}" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12"/>
                     </StackPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>
@@ -106,7 +109,7 @@
                     <DataTemplate>
                         <StackPanel Orientation="Horizontal" Margin="2">
                             <TextBlock Text="{Binding Title}" Width="350" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding Duration}" Foreground="#666" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                            <TextBlock Text="{Binding Duration}" Foreground="{DynamicResource DimTextBrush}" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12"/>
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
@@ -126,7 +129,7 @@
         </Grid>
 
         <!-- Status bar -->
-        <StatusBar Grid.Row="5" Height="28" Background="#F0F0F0" Foreground="#333" Padding="2,0,2,0">
+        <StatusBar Grid.Row="5" Height="28" Background="{DynamicResource PanelBgBrush}" Foreground="{DynamicResource TextBrush}" Padding="2,0,2,0">
             <StatusBarItem HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
                 <TextBlock x:Name="SbiStatus" Text="Ready"
                            Background="Transparent" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -135,5 +138,50 @@
 
         <!-- Preview MediaElement (hidden by default) -->
         <MediaElement x:Name="MediaPreview" Grid.Row="2" Grid.RowSpan="4" Visibility="Collapsed" LoadedBehavior="Manual"/>
+
+        <!-- Miniplayer preview sidebar (shown only while a preview is active) -->
+        <Border x:Name="PreviewPanel" Grid.Row="0" Grid.RowSpan="6" Grid.Column="1"
+                Width="240" Visibility="Collapsed" Background="{DynamicResource PanelBgBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Padding="10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Width="200" Height="200" CornerRadius="10"
+                        ClipToBounds="True" Background="{DynamicResource ThumbBgBrush}"
+                        HorizontalAlignment="Center" Margin="0,0,0,10">
+                    <Image x:Name="ImgPreviewThumbnail" Stretch="UniformToFill"/>
+                </Border>
+
+                <TextBlock x:Name="TxtPreviewTitle" Grid.Row="1" Text="No preview loaded"
+                           FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                           MaxHeight="42" Margin="0,0,0,10"/>
+
+                <Slider x:Name="SliderPreviewPosition" Grid.Row="2"
+                        Minimum="0" Maximum="0" Value="0" IsEnabled="False"
+                        ValueChanged="SliderPreviewPosition_ValueChanged"/>
+
+                <Grid Grid.Row="3" Margin="0,2,0,8">
+                    <TextBlock x:Name="TxtPreviewPosition" Text="0:00"/>
+                    <TextBlock x:Name="TxtPreviewDuration" Text="--:--" HorizontalAlignment="Right"/>
+                </Grid>
+
+                <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,8">
+                    <Button x:Name="BtnPreviewPlayPause" Content="Play" Click="BtnPreviewPlayPause_Click"
+                            MinWidth="80" Margin="0,0,8,0" IsEnabled="False"/>
+                    <Button x:Name="BtnPreviewStop" Content="Stop" Click="BtnPreviewStop_Click"
+                            MinWidth="70" IsEnabled="False"/>
+                </StackPanel>
+
+                <TextBlock x:Name="TxtPreviewStatus" Grid.Row="5" Text=""
+                           Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap" VerticalAlignment="Top"/>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

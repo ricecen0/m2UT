@@ -19,6 +19,9 @@
     <Resource Include="ico\app\m2ut-ico.ico" />
     <Resource Include="ico\games\ico-5.jpg" />
     <Resource Include="ico\games\ico-4.jpg" />
+    <Resource Include="ico\games\ico-sa.jpg" />
+    <Resource Include="ico\games\ico-3.jpg" />
+    <Resource Include="ico\games\ico-vc.jpg" />
     <Resource Include="ico\about\ico.me.png" />
     <Resource Include="ico\menu\ico-quit.png" />
     <Resource Include="ico\menu\ico-settings.png" />
