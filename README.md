@@ -14,7 +14,7 @@
 
 <h3>
 <p align="center">Plans</p>
-<p align="center">Maybe theme switching? Maybe support for more games and not just the 2? Maybe bundled ffmpeg? Who knows</p>
+<p align="center">Maybe bundled ffmpeg? Maybe custom radio creation?Who knows</p>
 </h3>
 
 
