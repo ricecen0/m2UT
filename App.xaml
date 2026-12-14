@@ -60,6 +60,10 @@
                     <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
                     <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                 </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{DynamicResource DimTextBrush}"/>
+                    <Setter Property="Opacity" Value="0.55"/>
+                </Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
 

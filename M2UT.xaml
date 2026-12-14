@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:M2UT"
         mc:Ignorable="d"
-        Title="m2UT - v124" Height="650" Width="600"
+        Title="m2UT - v125" Height="650" Width="600"
         ResizeMode="CanMinimize"
         Background="{DynamicResource WindowBgBrush}"
         Foreground="{DynamicResource TextBrush}"
@@ -14,6 +14,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>        <!-- Menu -->
             <RowDefinition Height="Auto"/>        <!-- Search -->
+            <RowDefinition Height="Auto"/>        <!-- Game selector -->
             <RowDefinition Height="*"/>           <!-- Results -->
             <RowDefinition Height="Auto"/>        <!-- Download queue -->
             <RowDefinition Height="Auto"/>        <!-- Controls -->
@@ -47,6 +48,7 @@
                         </Grid>
                     </MenuItem.Header>
                 </MenuItem>
+                <MenuItem x:Name="MiCheckForUpdates" Header="Check for Updates" Click="MiCheckForUpdates_Click" />
                 <MenuItem x:Name="MiAbout" Click="MiAbout_Click">
                     <MenuItem.Header>
                         <Grid Width="150">
@@ -68,8 +70,27 @@
             <Button x:Name="BtnSearch" Content="Search" Click="BtnSearch_Click" Width="80" Margin="2,0,0,0"/>
         </StackPanel>
 
+        <!-- Game selector -->
+        <Grid Grid.Row="2" Margin="0,0,0,5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="230"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Image x:Name="ImgGameLogo" Grid.Column="0" Width="56" Height="42" Stretch="Uniform"
+                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <ComboBox x:Name="CmbGame" Grid.Column="1" Width="230"
+                      VerticalAlignment="Center" SelectionChanged="CmbGame_SelectionChanged"/>
+            <Button x:Name="BtnOpenUserMusicFolder" Grid.Column="2" Content="Open User Music Folder"
+                    Click="BtnOpenUserMusicFolder_Click" MinWidth="150" Margin="10,0,0,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="TxtGameDestination" Grid.Column="3" Foreground="{DynamicResource DimTextBrush}"
+                       VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis"/>
+        </Grid>
+
         <!-- Results list -->
-        <ListBox x:Name="LstResults" Grid.Row="2" Margin="0,5,0,5"
+        <ListBox x:Name="LstResults" Grid.Row="3" Margin="0,0,0,5"
                  SelectionMode="Single" SelectedIndex="-1"
                  MouseDoubleClick="LstResults_MouseDoubleClick"
                  ItemsSource="{Binding Results}"
@@ -85,7 +106,7 @@
         </ListBox>
 
         <!-- Download queue -->
-        <Grid Grid.Row="3" Margin="0,5,0,0">
+        <Grid Grid.Row="4" Margin="0,5,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="110"/>
@@ -117,7 +138,7 @@
         </Grid>
 
         <!-- Controls row -->
-        <Grid Grid.Row="4" Margin="0,5,0,0">
+        <Grid Grid.Row="5" Margin="0,5,0,0">
             <Button x:Name="BtnAddToQueue" Content="Add to Queue" Click="BtnAddToQueue_Click"
                     MinWidth="100" HorizontalAlignment="Left"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -129,7 +150,7 @@
         </Grid>
 
         <!-- Status bar -->
-        <StatusBar Grid.Row="5" Height="28" Background="{DynamicResource PanelBgBrush}" Foreground="{DynamicResource TextBrush}" Padding="2,0,2,0">
+        <StatusBar Grid.Row="6" Height="28" Background="{DynamicResource PanelBgBrush}" Foreground="{DynamicResource TextBrush}" Padding="2,0,2,0">
             <StatusBarItem HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
                 <TextBlock x:Name="SbiStatus" Text="Ready"
                            Background="Transparent" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -137,10 +158,10 @@
         </StatusBar>
 
         <!-- Preview MediaElement (hidden by default) -->
-        <MediaElement x:Name="MediaPreview" Grid.Row="2" Grid.RowSpan="4" Visibility="Collapsed" LoadedBehavior="Manual"/>
+        <MediaElement x:Name="MediaPreview" Grid.Row="3" Grid.RowSpan="4" Visibility="Collapsed" LoadedBehavior="Manual"/>
 
         <!-- Miniplayer preview sidebar (shown only while a preview is active) -->
-        <Border x:Name="PreviewPanel" Grid.Row="0" Grid.RowSpan="6" Grid.Column="1"
+        <Border x:Name="PreviewPanel" Grid.Row="0" Grid.RowSpan="7" Grid.Column="1"
                 Width="240" Visibility="Collapsed" Background="{DynamicResource PanelBgBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Padding="10">
             <Grid>

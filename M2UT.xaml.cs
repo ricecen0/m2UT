@@ -2,7 +2,11 @@ using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -48,6 +52,19 @@ namespace M2UT
         private string? _previewConvertedFile;
 
         // GTA theme settings
+        private const int CurrentVersionNumber = 125;
+        private readonly Dictionary<string, string> _gameFolderOverrides = new(StringComparer.OrdinalIgnoreCase);
+        private const string LatestReleaseApiUrl = "https://api.github.com/repos/ricecen0/m2UT/releases/latest";
+        private static readonly string[] AvailableGames =
+        {
+            "Grand Theft Auto V",
+            "Grand Theft Auto IV",
+            "Grand Theft Auto: San Andreas",
+            "Grand Theft Auto III",
+            "Grand Theft Auto: Vice City"
+        };
+        private static readonly HttpClient UpdateHttpClient = CreateUpdateHttpClient();
+        private bool _isCheckingForUpdates;
         private string selectedGame = "Grand Theft Auto V";
         private static readonly string PreferencesFilePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -67,11 +84,13 @@ namespace M2UT
                 LstQueue.ItemsSource = _queue;
                 UpdateQueueHeader();
                 LoadPreferences();
+                InitializeGameSelector();
                 InitializePlaceholder();
 
                 // Check FFmpeg at startup - show message if missing
                 CheckFfmpegAtStartup();
                 UpdateStatusBar();
+                _ = CheckForUpdatesAsync(manual: false);
 
             }
             catch (Exception ex)
@@ -147,8 +166,24 @@ namespace M2UT
                     return;
 
                 string savedGame = lines[0].Trim();
-                if (savedGame == "Grand Theft Auto IV" || savedGame == "Grand Theft Auto V" || savedGame == "Grand Theft Auto: San Andreas" || savedGame == "Grand Theft Auto III" || savedGame == "Grand Theft Auto: Vice City")
+                if (AvailableGames.Contains(savedGame))
                     selectedGame = savedGame;
+
+                foreach (string line in lines.Skip(1))
+                {
+                    const string prefix = "Override:";
+                    if (!line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    int separator = line.IndexOf('=');
+                    if (separator <= prefix.Length)
+                        continue;
+
+                    string game = line.Substring(prefix.Length, separator - prefix.Length).Trim();
+                    string folder = line.Substring(separator + 1).Trim().Trim('"');
+                    if (AvailableGames.Contains(game) && !string.IsNullOrWhiteSpace(folder))
+                        _gameFolderOverrides[game] = folder;
+                }
 
             }
             catch
@@ -165,7 +200,14 @@ namespace M2UT
                 if (!string.IsNullOrEmpty(directory))
                     Directory.CreateDirectory(directory);
 
-                File.WriteAllText(PreferencesFilePath, selectedGame + Environment.NewLine);
+                var lines = new List<string> { selectedGame };
+                foreach (string game in AvailableGames)
+                {
+                    if (_gameFolderOverrides.TryGetValue(game, out string? folder) && !string.IsNullOrWhiteSpace(folder))
+                        lines.Add($"Override:{game}={folder}");
+                }
+
+                File.WriteAllLines(PreferencesFilePath, lines);
             }
             catch
             {
@@ -173,35 +215,231 @@ namespace M2UT
             }
         }
 
-        private static string GetUserMusicDirectory(string? game = null)
+        private void InitializeGameSelector()
         {
-            string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            var installedByGame = AvailableGames.ToDictionary(game => game, game => IsGameInstalled(game));
 
-            if (game == "Grand Theft Auto: San Andreas")
+            // If the saved game is not detected, fall back to the first detected
+            // game so the dropdown never starts on a greyed-out entry (unless
+            // no games were detected at all).
+            if (!installedByGame[selectedGame] && installedByGame.Values.Any(installed => installed))
+                selectedGame = AvailableGames.First(game => installedByGame[game]);
+
+            CmbGame.Items.Clear();
+            ComboBoxItem? selectedItem = null;
+            foreach (string game in AvailableGames)
             {
-                // Actual classic PC San Andreas user-tracks location.
-                return Path.Combine(documents, "GTA San Andreas User Files", "User Tracks");
+                bool installed = installedByGame[game];
+                var item = new ComboBoxItem
+                {
+                    Content = game,
+                    IsEnabled = installed,
+                    ToolTip = installed ? null : "Not detected on this system"
+                };
+                CmbGame.Items.Add(item);
+                if (game == selectedGame)
+                    selectedItem = item;
             }
 
-            if (game == "Grand Theft Auto III")
-            {
-                // Classic GTA III reads custom MP3/WAV files from the
-                // installation folder's mp3 directory.
-                return GetClassicMp3Directory("Grand Theft Auto III");
-            }
+            // With nothing installed there is nothing valid to switch to.
+            CmbGame.IsEnabled = installedByGame.Values.Any(installed => installed);
 
-            if (game == "Grand Theft Auto: Vice City")
-            {
-                // Classic GTA Vice City uses the same installation-folder
-                // mp3 convention as GTA III.
-                return GetClassicMp3Directory("Grand Theft Auto Vice City");
-            }
+            if (selectedItem != null)
+                CmbGame.SelectedItem = selectedItem;
 
-            string gameFolder = game == "Grand Theft Auto IV" ? "GTA IV" : "GTA V";
-            return Path.Combine(documents, "Rockstar Games", gameFolder, "User Music");
+            UpdateGameSelectionUI(selectedGame);
         }
 
-        private static string GetClassicMp3Directory(string gameFolderName)
+        private bool IsGameInstalled(string game)
+        {
+            if (GetEffectiveInstallFolder(game) != null)
+                return true;
+
+            string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+            return game switch
+            {
+                "Grand Theft Auto V" =>
+                    Directory.Exists(Path.Combine(documents, "Rockstar Games", "GTAV"))
+                    || Directory.Exists(Path.Combine(documents, "Rockstar Games", "GTA V")),
+                "Grand Theft Auto IV" =>
+                    Directory.Exists(Path.Combine(documents, "Rockstar Games", "GTA IV")),
+                "Grand Theft Auto: San Andreas" =>
+                    Directory.Exists(Path.Combine(documents, "GTA San Andreas User Files")),
+                _ => false
+            };
+        }
+
+        private static (string FolderName, string Keyword) GetInstallInfo(string game)
+        {
+            return game switch
+            {
+                "Grand Theft Auto IV" => ("Grand Theft Auto IV", "Grand Theft Auto IV"),
+                "Grand Theft Auto: San Andreas" => ("Grand Theft Auto San Andreas", "Grand Theft Auto San Andreas"),
+                "Grand Theft Auto III" => ("Grand Theft Auto III", "Grand Theft Auto III"),
+                "Grand Theft Auto: Vice City" => ("Grand Theft Auto Vice City", "Grand Theft Auto Vice City"),
+                _ => ("Grand Theft Auto V", "Grand Theft Auto V")
+            };
+        }
+
+        private static string? GetDetectedInstallFolder(string game)
+        {
+            var (folderName, keyword) = GetInstallInfo(game);
+            return GetGameInstallCandidates(folderName, keyword).FirstOrDefault(Directory.Exists);
+        }
+
+        private string? GetEffectiveInstallFolder(string game)
+        {
+            if (_gameFolderOverrides.TryGetValue(game, out string? overrideFolder)
+                && Directory.Exists(overrideFolder))
+            {
+                return overrideFolder;
+            }
+
+            return GetDetectedInstallFolder(game);
+        }
+
+        private string GetDestinationForInstallFolder(string game, string? installFolder)
+        {
+            bool usesInstallMp3Folder =
+                game == "Grand Theft Auto III" || game == "Grand Theft Auto: Vice City";
+
+            if (usesInstallMp3Folder
+                && !string.IsNullOrWhiteSpace(installFolder)
+                && Directory.Exists(installFolder))
+            {
+                return Path.Combine(installFolder, "mp3");
+            }
+
+            return GetUserMusicDirectory(game);
+        }
+
+        private static IEnumerable<string> GetGameInstallCandidates(string gameFolderName, string? displayNameKeyword = null)
+        {
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+
+            var installCandidates = new List<string>();
+            foreach (string steamRoot in GetSteamLibraryRoots())
+                installCandidates.Add(Path.Combine(steamRoot, "steamapps", "common", gameFolderName));
+
+            // Rockstar Games Launcher layouts.
+            installCandidates.Add(Path.Combine(programFiles, "Rockstar Games", "Games", gameFolderName));
+            installCandidates.Add(Path.Combine(programFilesX86, "Rockstar Games", "Games", gameFolderName));
+            installCandidates.Add(Path.Combine(programFiles, "Rockstar Games", gameFolderName));
+            installCandidates.Add(Path.Combine(programFilesX86, "Rockstar Games", gameFolderName));
+            installCandidates.Add(Path.Combine(programFiles, gameFolderName));
+            installCandidates.Add(Path.Combine(programFilesX86, gameFolderName));
+
+            if (!string.IsNullOrWhiteSpace(displayNameKeyword))
+            {
+                installCandidates.AddRange(GetRegistryInstallLocations(displayNameKeyword));
+                installCandidates.AddRange(GetEpicInstallLocations(displayNameKeyword));
+            }
+
+            return installCandidates
+                .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static List<string> GetRegistryInstallLocations(string displayNameKeyword)
+        {
+            var locations = new List<string>();
+            string[] uninstallPaths =
+            {
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+            };
+
+            void Scan(Microsoft.Win32.RegistryKey? root, string subKeyPath)
+            {
+                try
+                {
+                    using var uninstallKey = root?.OpenSubKey(subKeyPath);
+                    if (uninstallKey == null)
+                        return;
+
+                    foreach (string subKeyName in uninstallKey.GetSubKeyNames())
+                    {
+                        using var entry = uninstallKey.OpenSubKey(subKeyName);
+                        string? displayName = entry?.GetValue("DisplayName") as string;
+                        string? installLocation = entry?.GetValue("InstallLocation") as string;
+                        if (string.IsNullOrWhiteSpace(displayName)
+                            || string.IsNullOrWhiteSpace(installLocation)
+                            || !displayName.Contains(displayNameKeyword, StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        string cleaned = installLocation.Trim().Trim('"');
+                        if (!string.IsNullOrWhiteSpace(cleaned) && Directory.Exists(cleaned))
+                            locations.Add(cleaned);
+                    }
+                }
+                catch
+                {
+                    // Registry access is best-effort.
+                }
+            }
+
+            Scan(Microsoft.Win32.Registry.LocalMachine, uninstallPaths[0]);
+            Scan(Microsoft.Win32.Registry.LocalMachine, uninstallPaths[1]);
+            Scan(Microsoft.Win32.Registry.CurrentUser, uninstallPaths[0]);
+            Scan(Microsoft.Win32.Registry.CurrentUser, uninstallPaths[1]);
+
+            return locations.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private static List<string> GetEpicInstallLocations(string displayNameKeyword)
+        {
+            var locations = new List<string>();
+
+            try
+            {
+                string manifestsDirectory = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                    "Epic",
+                    "EpicGamesLauncher",
+                    "Data",
+                    "Manifests");
+
+                if (!Directory.Exists(manifestsDirectory))
+                    return locations;
+
+                foreach (string manifestPath in Directory.EnumerateFiles(manifestsDirectory, "*.item"))
+                {
+                    try
+                    {
+                        using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
+                        JsonElement root = document.RootElement;
+                        string? displayName = root.TryGetProperty("DisplayName", out JsonElement nameElement)
+                            ? nameElement.GetString()
+                            : null;
+                        string? installLocation = root.TryGetProperty("InstallLocation", out JsonElement locationElement)
+                            ? locationElement.GetString()
+                            : null;
+
+                        if (string.IsNullOrWhiteSpace(displayName)
+                            || string.IsNullOrWhiteSpace(installLocation)
+                            || !displayName.Contains(displayNameKeyword, StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        if (Directory.Exists(installLocation))
+                            locations.Add(installLocation.Trim().Trim('"'));
+                    }
+                    catch
+                    {
+                        // Skip malformed/unreadable manifests.
+                    }
+                }
+            }
+            catch
+            {
+                // Epic detection is best-effort.
+            }
+
+            return locations.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private static List<string> GetSteamLibraryRoots()
         {
             var steamRoots = new List<string>();
 
@@ -237,29 +475,206 @@ namespace M2UT
                 // Fall back to the standard Steam locations below.
             }
 
-            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-            steamRoots.Add(Path.Combine(programFilesX86, "Steam"));
-            steamRoots.Add(Path.Combine(programFiles, "Steam"));
+            steamRoots.Add(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam"));
+            steamRoots.Add(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Steam"));
 
-            var installCandidates = new List<string>();
-            foreach (string steamRoot in steamRoots.Distinct(StringComparer.OrdinalIgnoreCase))
+            // Common Steam library layouts on other drives. These are only
+            // candidate roots; downstream checks require the game folders to exist.
+            try
             {
-                installCandidates.Add(Path.Combine(steamRoot, "steamapps", "common", gameFolderName));
+                foreach (DriveInfo drive in DriveInfo.GetDrives())
+                {
+                    if (!drive.IsReady || drive.DriveType != DriveType.Fixed)
+                        continue;
+
+                    string root = drive.RootDirectory.FullName;
+                    steamRoots.Add(Path.Combine(root, "SteamLibrary"));
+                    steamRoots.Add(Path.Combine(root, "Steam"));
+                    steamRoots.Add(Path.Combine(root, "Games", "SteamLibrary"));
+                    steamRoots.Add(root);
+                }
+            }
+            catch
+            {
+                // Drive enumeration is best-effort.
             }
 
-            installCandidates.Add(Path.Combine(programFiles, "Rockstar Games", gameFolderName));
-            installCandidates.Add(Path.Combine(programFilesX86, "Rockstar Games", gameFolderName));
-            installCandidates.Add(Path.Combine(programFiles, gameFolderName));
-            installCandidates.Add(Path.Combine(programFilesX86, gameFolderName));
+            return steamRoots.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
 
-            foreach (string installCandidate in installCandidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        private void UpdateGameSelectionUI(string game)
+        {
+            ImgGameLogo.Source = LoadGameLogo(game);
+            string destination = GetUserMusicDirectory(game);
+            TxtGameDestination.Text = destination;
+            TxtGameDestination.ToolTip = destination;
+        }
+
+        private void CmbGame_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            string? selected = (CmbGame.SelectedItem as ComboBoxItem)?.Content as string
+                ?? CmbGame.SelectedItem as string;
+            if (string.IsNullOrWhiteSpace(selected) || !AvailableGames.Contains(selected))
+                return;
+
+            selectedGame = selected;
+            UpdateGameSelectionUI(selectedGame);
+            SavePreferences();
+            UpdateStatusBar();
+        }
+
+        private void BtnOpenUserMusicFolder_Click(object sender, RoutedEventArgs e)
+        {
+            string directory = GetUserMusicDirectory(selectedGame);
+
+            try
+            {
+                Directory.CreateDirectory(directory);
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"\"{directory}\"",
+                    UseShellExecute = true
+                });
+                SbiStatus.Text = "Opened: " + directory;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not open folder:\n" + directory + "\n\n" + ex.Message, "User Music Folder", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static HttpClient CreateUpdateHttpClient()
+        {
+            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("m2UT-UpdateChecker");
+            client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            return client;
+        }
+
+        private static int? ParseVersionNumber(string? tag)
+        {
+            if (string.IsNullOrWhiteSpace(tag))
+                return null;
+
+            string cleaned = tag.Trim().TrimStart('v', 'V');
+            return int.TryParse(cleaned, out int version) ? version : null;
+        }
+
+        private async Task CheckForUpdatesAsync(bool manual)
+        {
+            if (_isCheckingForUpdates)
+                return;
+
+            _isCheckingForUpdates = true;
+            try
+            {
+                string json = await UpdateHttpClient.GetStringAsync(LatestReleaseApiUrl);
+                using var document = JsonDocument.Parse(json);
+                JsonElement root = document.RootElement;
+
+                string? tag = root.TryGetProperty("tag_name", out JsonElement tagElement)
+                    ? tagElement.GetString()
+                    : null;
+                string? releaseUrl = root.TryGetProperty("html_url", out JsonElement urlElement)
+                    ? urlElement.GetString()
+                    : "https://github.com/ricecen0/m2UT/releases/latest";
+
+                int? latestVersion = ParseVersionNumber(tag);
+                if (latestVersion.HasValue && latestVersion.Value > CurrentVersionNumber)
+                {
+                    string displayTag = string.IsNullOrWhiteSpace(tag) ? $"v{latestVersion.Value}" : tag!;
+                    SbiStatus.Text = $"m2UT {displayTag} is available";
+
+                    var result = MessageBox.Show(
+                        $"m2UT {displayTag} is available. You're on v{CurrentVersionNumber}.\n\nOpen the GitHub release page?",
+                        "Update available",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    if (result == MessageBoxResult.Yes && !string.IsNullOrWhiteSpace(releaseUrl))
+                    {
+                        try { Process.Start(new ProcessStartInfo(releaseUrl) { UseShellExecute = true }); } catch { }
+                    }
+                    else if (result == MessageBoxResult.No)
+                    {
+                        UpdateStatusBar();
+                    }
+                }
+                else if (manual)
+                {
+                    MessageBox.Show($"You're up to date (v{CurrentVersionNumber}).", "Check for Updates", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch
+            {
+                if (manual)
+                {
+                    MessageBox.Show(
+                        "Could not check for updates. GitHub may be unreachable, or no published release is accessible.",
+                        "Check for Updates",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+            }
+            finally
+            {
+                _isCheckingForUpdates = false;
+            }
+        }
+
+        private string GetUserMusicDirectory(string? game = null)
+        {
+            string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            string effectiveGame = string.IsNullOrWhiteSpace(game) ? selectedGame : game;
+
+            if (effectiveGame == "Grand Theft Auto: San Andreas")
+            {
+                // Actual classic PC San Andreas user-tracks location.
+                return Path.Combine(documents, "GTA San Andreas User Files", "User Tracks");
+            }
+
+            if (effectiveGame == "Grand Theft Auto III")
+            {
+                // Classic GTA III reads custom MP3/WAV files from the
+                // installation folder's mp3 directory.
+                if (_gameFolderOverrides.TryGetValue(effectiveGame, out string? overrideFolder)
+                    && Directory.Exists(overrideFolder))
+                {
+                    return Path.Combine(overrideFolder, "mp3");
+                }
+
+                return GetClassicMp3Directory("Grand Theft Auto III", "Grand Theft Auto III");
+            }
+
+            if (effectiveGame == "Grand Theft Auto: Vice City")
+            {
+                // Classic GTA Vice City uses the same installation-folder
+                // mp3 convention as GTA III.
+                if (_gameFolderOverrides.TryGetValue(effectiveGame, out string? overrideFolder)
+                    && Directory.Exists(overrideFolder))
+                {
+                    return Path.Combine(overrideFolder, "mp3");
+                }
+
+                return GetClassicMp3Directory("Grand Theft Auto Vice City", "Grand Theft Auto Vice City");
+            }
+
+            string gameFolder = effectiveGame == "Grand Theft Auto IV" ? "GTA IV" : "GTA V";
+            return Path.Combine(documents, "Rockstar Games", gameFolder, "User Music");
+        }
+
+        private static string GetClassicMp3Directory(string gameFolderName, string displayNameKeyword)
+        {
+            foreach (string installCandidate in GetGameInstallCandidates(gameFolderName, displayNameKeyword))
             {
                 if (Directory.Exists(installCandidate))
                     return Path.Combine(installCandidate, "mp3");
             }
 
             // Default Steam library location when an installation cannot be found.
+            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
             return Path.Combine(programFilesX86, "Steam", "steamapps", "common", gameFolderName, "mp3");
         }
 
@@ -287,6 +702,11 @@ namespace M2UT
         private void MiAbout_Click(object sender, RoutedEventArgs e)
         {
             ShowAboutDialog();
+        }
+
+        private async void MiCheckForUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            await CheckForUpdatesAsync(manual: true);
         }
 
         private void ShowAboutDialog()
@@ -423,68 +843,151 @@ namespace M2UT
                 Foreground = Brushes.Black
             };
 
-            var stack = new StackPanel { Margin = new Thickness(20), MaxWidth = 400 };
+            var stack = new StackPanel { Margin = new Thickness(20), MaxWidth = 440 };
 
-            var label = new TextBlock { Text = "Game:", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) };
+            var label = new TextBlock { Text = "Game install folders:", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) };
             stack.Children.Add(label);
 
-            var gameLogo = new Image
+            var introText = new TextBlock
             {
-                Width = 56,
-                Height = 42,
-                Stretch = Stretch.Uniform,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 10, 8),
-                Source = LoadGameLogo(selectedGame)
-            };
-
-            var gameCombo = new ComboBox
-            {
-                ItemsSource = new[] { "Grand Theft Auto V", "Grand Theft Auto IV", "Grand Theft Auto: San Andreas", "Grand Theft Auto III", "Grand Theft Auto: Vice City" },
-                SelectedItem = selectedGame,
-                Width = 230,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 8)
-            };
-
-            var gameRow = new Grid { Margin = new Thickness(0, 0, 0, 0) };
-            gameRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            gameRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(gameLogo, 0);
-            Grid.SetColumn(gameCombo, 1);
-            gameRow.Children.Add(gameLogo);
-            gameRow.Children.Add(gameCombo);
-            stack.Children.Add(gameRow);
-
-            var destinationText = new TextBlock
-            {
-                Text = "Downloads will be saved to: " + GetUserMusicDirectory(selectedGame),
+                Text = "Leave a folder blank to auto-detect it. Selecting a game executable below marks that game as installed.",
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Brushes.Gray,
-                Margin = new Thickness(0, 0, 0, 12)
+                Margin = new Thickness(0, 0, 0, 14)
             };
-            gameCombo.SelectionChanged += (s, args) =>
+            stack.Children.Add(introText);
+
+            var gameFolderRows = new List<(string Game, TextBox FolderTextBox, string? DetectedFolder)>();
+
+            foreach (string game in AvailableGames)
             {
-                string selected = gameCombo.SelectedItem as string ?? "Grand Theft Auto V";
-                gameLogo.Source = LoadGameLogo(selected);
-                destinationText.Text = "Downloads will be saved to: " + GetUserMusicDirectory(selected);
-            };
-            stack.Children.Add(destinationText);
+                bool installed = IsGameInstalled(game);
+                string? detectedFolder = GetDetectedInstallFolder(game);
+                string effectiveFolder = GetEffectiveInstallFolder(game) ?? string.Empty;
+
+                var rowPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
+
+                var headerRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+                headerRow.Children.Add(new Image
+                {
+                    Width = 48,
+                    Height = 36,
+                    Stretch = Stretch.Uniform,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 10, 0),
+                    Source = LoadGameLogo(game)
+                });
+
+                var infoPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                infoPanel.Children.Add(new TextBlock
+                {
+                    Text = game,
+                    FontWeight = FontWeights.SemiBold
+                });
+                infoPanel.Children.Add(new TextBlock
+                {
+                    Text = installed ? "✓ Installed" : "✗ Not detected",
+                    Foreground = installed ? Brushes.SeaGreen : Brushes.Gray,
+                    FontSize = 12
+                });
+                headerRow.Children.Add(infoPanel);
+                rowPanel.Children.Add(headerRow);
+
+                var destinationLabel = new TextBlock
+                {
+                    Text = "Downloads: " + GetDestinationForInstallFolder(game, effectiveFolder),
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = Brushes.Gray,
+                    FontSize = 12,
+                    Margin = new Thickness(0, 0, 0, 4)
+                };
+
+                var folderRow = new StackPanel { Orientation = Orientation.Horizontal };
+                var folderTextBox = new TextBox
+                {
+                    Text = effectiveFolder,
+                    Width = 310,
+                    Margin = new Thickness(0, 0, 8, 0),
+                    ToolTip = "Install folder. Leave blank to auto-detect."
+                };
+                folderRow.Children.Add(folderTextBox);
+
+                var btnBrowse = new Button { Content = "Browse...", Width = 80 };
+                string capturedGame = game;
+                btnBrowse.Click += (s, args) =>
+                {
+                    string currentPath = folderTextBox.Text.Trim().Trim('"');
+                    var picker = new Microsoft.Win32.OpenFileDialog
+                    {
+                        Title = $"Select the {capturedGame} executable",
+                        Filter = "Game executable (*.exe)|*.exe",
+                        CheckFileExists = true,
+                        InitialDirectory = !string.IsNullOrWhiteSpace(currentPath) && Directory.Exists(currentPath)
+                            ? currentPath
+                            : (detectedFolder ?? string.Empty)
+                    };
+                    if (picker.ShowDialog() == true)
+                    {
+                        folderTextBox.Text = Path.GetDirectoryName(picker.FileName) ?? string.Empty;
+                        destinationLabel.Text = "Downloads: " + GetDestinationForInstallFolder(capturedGame, folderTextBox.Text);
+                    }
+                };
+                folderRow.Children.Add(btnBrowse);
+                rowPanel.Children.Add(folderRow);
+                rowPanel.Children.Add(destinationLabel);
+                stack.Children.Add(rowPanel);
+
+                gameFolderRows.Add((game, folderTextBox, detectedFolder));
+            }
 
             var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var btnApply = new Button { Content = "Apply", Width = 80, Margin = new Thickness(0, 10, 10, 0) };
             btnApply.Click += (s, args) =>
             {
-                selectedGame = gameCombo.SelectedItem as string ?? "Grand Theft Auto V";
+                var invalidFolders = new List<string>();
+                var newOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var (game, folderTextBox, detectedFolder) in gameFolderRows)
+                {
+                    string path = folderTextBox.Text.Trim().Trim('"');
+                    if (string.IsNullOrWhiteSpace(path))
+                        continue;
+
+                    if (!Directory.Exists(path))
+                    {
+                        invalidFolders.Add($"{game}: {path}");
+                        continue;
+                    }
+
+                    // A path equal to the auto-detected folder needs no override.
+                    if (!string.Equals(path, detectedFolder, StringComparison.OrdinalIgnoreCase))
+                        newOverrides[game] = path;
+                }
+
+                if (invalidFolders.Count > 0)
+                {
+                    MessageBox.Show(
+                        "These install folders don't exist:\n\n" + string.Join("\n", invalidFolders),
+                        "Preferences",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                _gameFolderOverrides.Clear();
+                foreach (var (game, path) in newOverrides)
+                    _gameFolderOverrides[game] = path;
+
                 SavePreferences();
+                InitializeGameSelector();
                 UpdateStatusBar();
                 dialog.Close();
             };
             btnPanel.Children.Add(btnApply);
 
-            var btnCancel = new Button { Content = "Cancel", Width = 80, Margin = new Thickness(0, 10, 0, 0) };
-            btnCancel.Click += (s, args) => dialog.Close();
-            btnPanel.Children.Add(btnCancel);
+            var btnClose = new Button { Content = "Close", Width = 80, Margin = new Thickness(0, 10, 0, 0) };
+            btnClose.Click += (s, args) => dialog.Close();
+            btnPanel.Children.Add(btnClose);
 
             stack.Children.Add(btnPanel);
             dialog.Content = stack;
