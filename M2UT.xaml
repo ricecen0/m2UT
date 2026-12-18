@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:M2UT"
         mc:Ignorable="d"
-        Title="m2UT - v125" Height="650" Width="600"
+        Title="m2UT - v200" Height="650" Width="800"
         ResizeMode="CanMinimize"
         Background="{DynamicResource WindowBgBrush}"
         Foreground="{DynamicResource TextBrush}"
@@ -17,6 +17,7 @@
             <RowDefinition Height="Auto"/>        <!-- Game selector -->
             <RowDefinition Height="*"/>           <!-- Results -->
             <RowDefinition Height="Auto"/>        <!-- Download queue -->
+            <RowDefinition Height="Auto"/>        <!-- Saved queues -->
             <RowDefinition Height="Auto"/>        <!-- Controls -->
             <RowDefinition Height="Auto"/>        <!-- Status -->
         </Grid.RowDefinitions>
@@ -32,7 +33,7 @@
                     <MenuItem.Header>
                         <Grid Width="150">
                             <TextBlock Text="Quit" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                            <Image Source="pack://application:,,,/ico/menu/ico-quit.png" Width="18" Height="18"
+                            <Image x:Name="ImgMiQuit" Source="pack://application:,,,/ico/menu/ico-quit.png" Width="18" Height="18"
                                    HorizontalAlignment="Right" VerticalAlignment="Center" Stretch="Uniform"/>
                         </Grid>
                     </MenuItem.Header>
@@ -43,17 +44,25 @@
                     <MenuItem.Header>
                         <Grid Width="150">
                             <TextBlock Text="Preferences" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                            <Image Source="pack://application:,,,/ico/menu/ico-settings.png" Width="18" Height="18"
+                            <Image x:Name="ImgMiPreferences" Source="pack://application:,,,/ico/menu/ico-settings.png" Width="18" Height="18"
                                    HorizontalAlignment="Right" VerticalAlignment="Center" Stretch="Uniform"/>
                         </Grid>
                     </MenuItem.Header>
                 </MenuItem>
-                <MenuItem x:Name="MiCheckForUpdates" Header="Check for Updates" Click="MiCheckForUpdates_Click" />
+                <MenuItem x:Name="MiCheckForUpdates" Click="MiCheckForUpdates_Click">
+                    <MenuItem.Header>
+                        <Grid Width="150">
+                            <TextBlock Text="Check for Updates" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            <Image x:Name="ImgMiCheckForUpdates" Source="pack://application:,,,/ico/menu/ico-update.png" Width="18" Height="18"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" Stretch="Uniform"/>
+                        </Grid>
+                    </MenuItem.Header>
+                </MenuItem>
                 <MenuItem x:Name="MiAbout" Click="MiAbout_Click">
                     <MenuItem.Header>
                         <Grid Width="150">
                             <TextBlock Text="About" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                            <Image Source="pack://application:,,,/ico/menu/ico-about.png" Width="18" Height="18"
+                            <Image x:Name="ImgMiAbout" Source="pack://application:,,,/ico/menu/ico-about.png" Width="18" Height="18"
                                    HorizontalAlignment="Right" VerticalAlignment="Center" Stretch="Uniform"/>
                         </Grid>
                     </MenuItem.Header>
@@ -66,6 +75,7 @@
             <TextBox x:Name="txtSearch" Width="400" Margin="0,0,5,0"
                      GotFocus="TxtSearch_GotFocus" LostFocus="TxtSearch_LostFocus"
                      KeyDown="TxtSearch_KeyDown"
+                     ToolTip="Search YouTube, or paste a video or playlist link"
                      Tag="Search YouTube..."/>
             <Button x:Name="BtnSearch" Content="Search" Click="BtnSearch_Click" Width="80" Margin="2,0,0,0"/>
         </StackPanel>
@@ -91,7 +101,7 @@
 
         <!-- Results list -->
         <ListBox x:Name="LstResults" Grid.Row="3" Margin="0,0,0,5"
-                 SelectionMode="Single" SelectedIndex="-1"
+                 SelectionMode="Extended" SelectedIndex="-1"
                  MouseDoubleClick="LstResults_MouseDoubleClick"
                  ItemsSource="{Binding Results}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -119,6 +129,9 @@
             <TextBlock x:Name="TxtQueueHeader" Grid.Row="0" Grid.Column="0" Text="Download Queue (0)"
                        FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,0,3"/>
             <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,3">
+                <Button x:Name="BtnMoveQueueUp" Content="↑" Click="BtnMoveQueueUp_Click" MinWidth="32" Margin="0,0,5,0" ToolTip="Move selected up"/>
+                <Button x:Name="BtnMoveQueueDown" Content="↓" Click="BtnMoveQueueDown_Click" MinWidth="32" Margin="0,0,5,0" ToolTip="Move selected down"/>
+                <Button x:Name="BtnDedupeQueue" Content="Dedupe" Click="BtnDedupeQueue_Click" MinWidth="65" Margin="0,0,5,0"/>
                 <Button x:Name="BtnRemoveFromQueue" Content="Remove" Click="BtnRemoveFromQueue_Click" MinWidth="70" Margin="0,0,5,0"/>
                 <Button x:Name="BtnClearQueue" Content="Clear" Click="BtnClearQueue_Click" MinWidth="55"/>
             </StackPanel>
@@ -128,29 +141,90 @@
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Orientation="Horizontal" Margin="2">
-                            <TextBlock Text="{Binding Title}" Width="350" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding Duration}" Foreground="{DynamicResource DimTextBrush}" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12"/>
-                        </StackPanel>
+                        <Grid Margin="2" Width="560">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Orientation="Horizontal">
+                                <TextBlock Text="{Binding Title}" Width="350" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Duration}" Foreground="{DynamicResource DimTextBrush}" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                                <TextBlock Text="{Binding Status}" Foreground="{DynamicResource DimTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                            </StackPanel>
+                            <ProgressBar Grid.Row="1" Height="6" Margin="0,3,0,0"
+                                         Minimum="0" Maximum="100"
+                                         Value="{Binding Progress, Mode=OneWay}"
+                                         IsIndeterminate="{Binding IsProgressIndeterminate, Mode=OneWay}"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+
+        <!-- Saved/persistent queues (hidden entirely when persistent queues are off) -->
+        <Grid x:Name="PnlPersistentQueues" Grid.Row="5" Margin="0,5,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="120"/>
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="TxtPersistentQueuesHeader" Grid.Row="0" Text="Saved Queues (0 batches, 0 tracks)"
+                       FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,0,3"/>
+            <ListBox x:Name="LstPersistentQueues" Grid.Row="1"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Expander Header="{Binding Header}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+                            <StackPanel>
+                                <ItemsControl ItemsSource="{Binding Items}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Margin="18,2,2,2">
+                                                <TextBlock Text="{Binding Title}" Width="330" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Duration}" Foreground="{DynamicResource DimTextBrush}" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                                                <TextBlock Text="{Binding Status}" Foreground="{DynamicResource DimTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="Delete saved queue" HorizontalAlignment="Right" MinWidth="120" Margin="4,6,4,2"
+                                        Tag="{Binding}" Click="BtnDeletePersistentQueue_Click"/>
+                            </StackPanel>
+                        </Expander>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
         </Grid>
 
         <!-- Controls row -->
-        <Grid Grid.Row="5" Margin="0,5,0,0">
+        <Grid Grid.Row="6" Margin="0,5,0,0">
             <Button x:Name="BtnAddToQueue" Content="Add to Queue" Click="BtnAddToQueue_Click"
                     MinWidth="100" HorizontalAlignment="Left"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <RadioButton x:Name="RbMP3" Content="MP3" IsChecked="True" GroupName="Format" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                <RadioButton x:Name="RbWAV" Content="WAV" GroupName="Format" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                <StackPanel x:Name="PnlPcFormat" Orientation="Horizontal">
+                    <RadioButton x:Name="RbMP3" Content="MP3" IsChecked="True" GroupName="Format" Margin="0,0,5,0" VerticalAlignment="Center" Checked="RbFormat_Checked"/>
+                    <ComboBox x:Name="CmbMp3Bitrate" Width="82" Margin="0,0,5,0" VerticalAlignment="Center"
+                              SelectionChanged="CmbMp3Bitrate_SelectionChanged"
+                              ToolTip="MP3 bitrate">
+                        <ComboBoxItem Content="128 kbps"/>
+                        <ComboBoxItem Content="192 kbps"/>
+                        <ComboBoxItem Content="320 kbps" IsSelected="True"/>
+                    </ComboBox>
+                    <RadioButton x:Name="RbWAV" Content="WAV" GroupName="Format" Margin="0,0,5,0" VerticalAlignment="Center" Checked="RbFormat_Checked"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtPspFormat" Text="Auto — converted to GTA (.gta)"
+                           Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,10,0"
+                           Foreground="{DynamicResource DimTextBrush}" FontStyle="Italic"
+                           ToolTip="PPSSPP (PSP) games use ATRAC3 .gta tracks in CUSTOMTRACKS, so MP3/WAV format doesn't apply."/>
                 <Button x:Name="BtnDownload" Content="Download" Click="BtnDownload_Click" MinWidth="80" Margin="0,0,5,0"/>
+                <Button x:Name="BtnCancelDownload" Content="Cancel" Click="BtnCancelDownload_Click" MinWidth="70" Margin="0,0,5,0" IsEnabled="False"/>
+                <Button x:Name="BtnRetryFailed" Content="Retry Failed" Click="BtnRetryFailed_Click" MinWidth="82" Margin="0,0,5,0" IsEnabled="False"/>
+                <Button x:Name="BtnRevealSelected" Content="Reveal" Click="BtnRevealSelected_Click" MinWidth="62" Margin="0,0,5,0"/>
                 <Button x:Name="BtnPlayPreview" Content="Preview" Click="BtnPlayPreview_Click" MinWidth="60"/>
             </StackPanel>
         </Grid>
 
         <!-- Status bar -->
-        <StatusBar Grid.Row="6" Height="28" Background="{DynamicResource PanelBgBrush}" Foreground="{DynamicResource TextBrush}" Padding="2,0,2,0">
+        <StatusBar Grid.Row="7" Height="28" Background="{DynamicResource PanelBgBrush}" Foreground="{DynamicResource TextBrush}" Padding="2,0,2,0">
             <StatusBarItem HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
                 <TextBlock x:Name="SbiStatus" Text="Ready"
                            Background="Transparent" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -158,10 +232,10 @@
         </StatusBar>
 
         <!-- Preview MediaElement (hidden by default) -->
-        <MediaElement x:Name="MediaPreview" Grid.Row="3" Grid.RowSpan="4" Visibility="Collapsed" LoadedBehavior="Manual"/>
+        <MediaElement x:Name="MediaPreview" Grid.Row="3" Grid.RowSpan="5" Visibility="Collapsed" LoadedBehavior="Manual"/>
 
         <!-- Miniplayer preview sidebar (shown only while a preview is active) -->
-        <Border x:Name="PreviewPanel" Grid.Row="0" Grid.RowSpan="7" Grid.Column="1"
+        <Border x:Name="PreviewPanel" Grid.Row="0" Grid.RowSpan="8" Grid.Column="1"
                 Width="240" Visibility="Collapsed" Background="{DynamicResource PanelBgBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Padding="10">
             <Grid>

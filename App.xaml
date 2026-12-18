@@ -131,6 +131,34 @@
             </ControlTemplate.Triggers>
         </ControlTemplate>
 
+        <!-- Button template: the default Windows button chrome paints its own
+                 light background and ignores Background, so it stays white in Dark Mode. -->
+        <ControlTemplate x:Key="ButtonTemplate" TargetType="{x:Type Button}">
+            <Border x:Name="ButtonBorder"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="3"
+                    SnapsToDevicePixels="True">
+                <ContentPresenter HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  Margin="{TemplateBinding Padding}"
+                                  RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource BorderBrush}"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{DynamicResource DimTextBrush}"/>
+                    <Setter Property="Opacity" Value="0.55"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+
         <!-- RadioButton template with a clearly visible selected dot -->
         <ControlTemplate x:Key="RadioButtonTemplate" TargetType="{x:Type RadioButton}">
             <Grid>
@@ -167,6 +195,108 @@
             </ControlTemplate.Triggers>
         </ControlTemplate>
 
+        <!-- CheckBox template with a clearly visible tick in both themes -->
+        <ControlTemplate x:Key="CheckBoxTemplate" TargetType="{x:Type CheckBox}">
+            <Grid>
+                <Border x:Name="CheckBoxBorder"
+                        Width="16" Height="16"
+                        Background="{DynamicResource ControlBgBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"/>
+                <Path x:Name="CheckMark"
+                      Width="12" Height="12"
+                      Stretch="Uniform"
+                      Stroke="{DynamicResource TextBrush}"
+                      StrokeThickness="2"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Center"
+                      Margin="2,0,0,0"
+                      Visibility="Collapsed"
+                      Data="M 1 7 L 5 11 L 11 2"/>
+                <ContentPresenter Margin="22,0,0,0"
+                                  VerticalAlignment="Center"
+                                  ContentSource="Content"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{DynamicResource TextBrush}"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{DynamicResource DimTextBrush}"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+
+        <!-- ScrollBar template: arrowless and themed (default chrome ignores theme brushes) -->
+        <ControlTemplate x:Key="ScrollBarTemplate" TargetType="{x:Type ScrollBar}">
+            <Grid Background="{TemplateBinding Background}">
+                <Track x:Name="PART_Track">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False">
+                            <RepeatButton.Template>
+                                <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                    <Border Background="Transparent"/>
+                                </ControlTemplate>
+                            </RepeatButton.Template>
+                        </RepeatButton>
+                    </Track.DecreaseRepeatButton>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False">
+                            <RepeatButton.Template>
+                                <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                    <Border Background="Transparent"/>
+                                </ControlTemplate>
+                            </RepeatButton.Template>
+                        </RepeatButton>
+                    </Track.IncreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb x:Name="Thumb">
+                            <Thumb.Template>
+                                <ControlTemplate TargetType="{x:Type Thumb}">
+                                    <Border x:Name="ThumbBorder"
+                                            Background="{DynamicResource ThumbBgBrush}"
+                                            BorderBrush="{DynamicResource BorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Margin="2"/>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                            <Setter TargetName="ThumbBorder" Property="BorderBrush" Value="{DynamicResource TextBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsDragging" Value="True">
+                                            <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource BorderBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                    </Track.Thumb>
+                </Track>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="Orientation" Value="Vertical">
+                    <Setter Property="Width" Value="14"/>
+                    <Setter TargetName="PART_Track" Property="Orientation" Value="Vertical"/>
+                    <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="True"/>
+                </Trigger>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Height" Value="14"/>
+                    <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+
         <!-- Implicit control styles (apply to the main window and dialogs) -->
         <Style TargetType="{x:Type TextBlock}">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -176,6 +306,9 @@
             <Setter Property="Background" Value="{DynamicResource PanelBgBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="Template" Value="{StaticResource ButtonTemplate}"/>
         </Style>
 
         <Style TargetType="{x:Type TextBox}">
@@ -205,6 +338,7 @@
         <Style TargetType="{x:Type CheckBox}">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template" Value="{StaticResource CheckBoxTemplate}"/>
         </Style>
 
         <Style TargetType="{x:Type Menu}">
@@ -237,6 +371,11 @@
         <Style TargetType="{x:Type Slider}">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Background" Value="{DynamicResource PanelBgBrush}"/>
+        </Style>
+
+        <Style TargetType="{x:Type ScrollBar}">
+            <Setter Property="Background" Value="{DynamicResource PanelBgBrush}"/>
+            <Setter Property="Template" Value="{StaticResource ScrollBarTemplate}"/>
         </Style>
 
         <Style TargetType="{x:Type StatusBar}">

@@ -17,7 +17,7 @@ echo.
 curl.exe -L --fail --output "%ZIP%" "%URL%"
 if errorlevel 1 goto :download_failed
 
-for /f "usebackq delims=" %%H in (`curl.exe -sS "%URL%.sha256"`) do set "EXPECTED=%%H"
+for /f "usebackq tokens=1" %%H in (`curl.exe -sSL --fail "%URL%.sha256"`) do set "EXPECTED=%%H"
 if not defined EXPECTED goto :hash_failed
 
 for /f "skip=1 tokens=1" %%H in ('certutil -hashfile "%ZIP%" SHA256') do if not defined ACTUAL set "ACTUAL=%%H"
@@ -33,10 +33,10 @@ tar.exe -xf "%ZIP%" -C "%EXTRACT%" "*/bin/ffmpeg.exe"
 if errorlevel 1 goto :extract_failed
 
 rem The license is useful to keep beside the downloaded executable.
-tar.exe -xf "%ZIP%" -C "%EXTRACT%" "*/LICENSE.txt" >nul 2>&1
+tar.exe -xf "%ZIP%" -C "%EXTRACT%" "*/LICENSE*" >nul 2>&1
 
-for /r "%EXTRACT%" %%F in (ffmpeg.exe) do if not defined FOUND_EXE set "FOUND_EXE=%%F"
-for /r "%EXTRACT%" %%F in (LICENSE.txt) do if not defined FOUND_LICENSE set "FOUND_LICENSE=%%F"
+for /r "%EXTRACT%" %%F in (*.exe) do if /i "%%~nxF"=="ffmpeg.exe" if not defined FOUND_EXE set "FOUND_EXE=%%F"
+for /r "%EXTRACT%" %%F in (*) do if /i "%%~nxF"=="LICENSE" if not defined FOUND_LICENSE set "FOUND_LICENSE=%%F"
 
 if not defined FOUND_EXE goto :extract_failed
 copy /Y "%FOUND_EXE%" "%DEST%\ffmpeg.exe" >nul

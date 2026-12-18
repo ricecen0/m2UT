@@ -17,15 +17,23 @@
 
   <ItemGroup>
     <Resource Include="ico\app\m2ut-ico.ico" />
-    <Resource Include="ico\games\ico-5.jpg" />
-    <Resource Include="ico\games\ico-4.jpg" />
-    <Resource Include="ico\games\ico-sa.jpg" />
-    <Resource Include="ico\games\ico-3.jpg" />
-    <Resource Include="ico\games\ico-vc.jpg" />
-    <Resource Include="ico\about\ico.me.png" />
+    <Resource Include="ico\games\ico-5.png" />
+    <Resource Include="ico\games\ico-4.png" />
+    <Resource Include="ico\games\ico-sa.png" />
+    <Resource Include="ico\games\ico-3.png" />
+    <Resource Include="ico\games\ico-vc.png" />
+    <Resource Include="ico\games\gta-lcs.png" />
+    <Resource Include="ico\games\ico-vcs.png" />
+    <Resource Include="ico\about\ico-gh-light.png" />
+    <Resource Include="ico\about\ico-gh-dark.png" />
     <Resource Include="ico\menu\ico-quit.png" />
     <Resource Include="ico\menu\ico-settings.png" />
     <Resource Include="ico\menu\ico-about.png" />
+    <Resource Include="ico\menu\ico-update.png" />
+    <Resource Include="ico\menu\ico-quit-white.png" />
+    <Resource Include="ico\menu\ico-settings-white.png" />
+    <Resource Include="ico\menu\ico-update-white.png" />
+    <Resource Include="ico\menu\ico-about-white.png" />
     <Content Include="get-ffmpeg-latest.bat">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <IncludeInSingleFile>false</IncludeInSingleFile>
@@ -45,6 +53,23 @@
 
   <ItemGroup>
     <Content Include="ffmpeg\*.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!-- Bundled ATRAC3 encoder for PSP (LCS/VCS) downloads. Kept beside the app
+       (not embedded) so the single-file exe stays app-only; atrac3.exe is
+       invoked directly by path at runtime. -->
+  <ItemGroup Condition="Exists('atrac\atrac3.exe')">
+    <Content Include="atrac\atrac3.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <IncludeInSingleFile>false</IncludeInSingleFile>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="atrac\*.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
